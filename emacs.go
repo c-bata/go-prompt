@@ -1,6 +1,6 @@
 package prompt
 
-import "github.com/c-bata/go-prompt/internal/debug"
+import "github.com/chnsz/go-prompt/internal/debug"
 
 /*
 
@@ -115,6 +115,7 @@ var emacsKeyBindings = []KeyBind{
 			consoleWriter.EraseScreen()
 			consoleWriter.CursorGoTo(0, 0)
 			debug.AssertNoError(consoleWriter.Flush())
+			IsNeedPrint = true
 		},
 	},
 }

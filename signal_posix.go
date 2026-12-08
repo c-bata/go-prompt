@@ -1,3 +1,4 @@
+//go:build !windows
 // +build !windows
 
 package prompt
@@ -7,10 +8,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/c-bata/go-prompt/internal/debug"
+	"github.com/chnsz/go-prompt/internal/debug"
 )
 
-func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop chan struct{}) {
+func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, interruptCh chan struct{}, stop chan struct{}) {
 	in := p.in
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(

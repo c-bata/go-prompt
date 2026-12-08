@@ -5,8 +5,17 @@ import (
 	"os"
 	"time"
 
-	"github.com/c-bata/go-prompt/internal/debug"
+	"github.com/chnsz/go-prompt/internal/debug"
 )
+
+// IsControlC is set when Ctrl+C abandons the current input line.
+// The completer should clear it after resetting its own state.
+var IsControlC bool
+
+// IsNeedPrint is set when the host should reprint its banner.
+// Ctrl+C starts a new line and Ctrl+L clears the screen.
+// The completer should clear it after printing.
+var IsNeedPrint bool
 
 // Executor is called when user input something text.
 type Executor func(string)
@@ -62,8 +71,11 @@ func (p *Prompt) Run() {
 
 	exitCh := make(chan int)
 	winSizeCh := make(chan *WinSize)
+	// Windows delivers Ctrl+C as SIGINT. Buffer one event so the signal
+	// goroutine does not block while the main loop is rendering.
+	interruptCh := make(chan struct{}, 1)
 	stopHandleSignalCh := make(chan struct{})
-	go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh)
+	go p.handleSignals(exitCh, winSizeCh, interruptCh, stopHandleSignalCh)
 
 	for {
 		select {
@@ -94,11 +106,15 @@ func (p *Prompt) Run() {
 				// Set raw mode
 				debug.AssertNoError(p.in.Setup())
 				go p.readBuffer(bufCh, stopReadBufCh)
-				go p.handleSignals(exitCh, winSizeCh, stopHandleSignalCh)
+				go p.handleSignals(exitCh, winSizeCh, interruptCh, stopHandleSignalCh)
 			} else {
 				p.completion.Update(*p.buf.Document())
 				p.renderer.Render(p.buf, p.completion)
 			}
+		case <-interruptCh:
+			p.abandonLine()
+			p.completion.Update(*p.buf.Document())
+			p.renderer.Render(p.buf, p.completion)
 		case w := <-winSizeCh:
 			p.renderer.UpdateWinSize(w)
 			p.renderer.Render(p.buf, p.completion)
@@ -110,6 +126,15 @@ func (p *Prompt) Run() {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
+}
+
+// abandonLine drops the current input, like Ctrl+C, and asks the host to reprint its banner.
+func (p *Prompt) abandonLine() {
+	p.renderer.BreakLine(p.buf)
+	p.buf = NewBuffer()
+	p.history.Clear()
+	IsControlC = true
+	IsNeedPrint = true
 }
 
 func (p *Prompt) feed(b []byte) (shouldExit bool, exec *Exec) {
@@ -129,9 +154,7 @@ func (p *Prompt) feed(b []byte) (shouldExit bool, exec *Exec) {
 			p.history.Add(exec.input)
 		}
 	case ControlC:
-		p.renderer.BreakLine(p.buf)
-		p.buf = NewBuffer()
-		p.history.Clear()
+		p.abandonLine()
 	case Up, ControlP:
 		if !completing { // Don't use p.completion.Completing() because it takes double operation when switch to selected=-1.
 			if newBuf, changed := p.history.Older(p.buf); changed {

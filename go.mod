@@ -1,4 +1,4 @@
-module github.com/c-bata/go-prompt
+module github.com/chnsz/go-prompt
 
 go 1.14
 

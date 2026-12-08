@@ -1,3 +1,4 @@
+//go:build windows
 // +build windows
 
 package prompt
@@ -7,10 +8,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/c-bata/go-prompt/internal/debug"
+	"github.com/chnsz/go-prompt/internal/debug"
 )
 
-func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop chan struct{}) {
+func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, interruptCh chan struct{}, stop chan struct{}) {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(
 		sigCh,
@@ -27,9 +28,12 @@ func (p *Prompt) handleSignals(exitCh chan int, winSizeCh chan *WinSize, stop ch
 		case s := <-sigCh:
 			switch s {
 
-			case syscall.SIGINT: // kill -SIGINT XXXX or Ctrl+c
+			case syscall.SIGINT: // Ctrl+C. Windows reports it as a signal, not as input byte 0x03.
 				debug.Log("Catch SIGINT")
-				exitCh <- 0
+				select {
+				case interruptCh <- struct{}{}:
+				default:
+				}
 
 			case syscall.SIGTERM: // kill -SIGTERM XXXX
 				debug.Log("Catch SIGTERM")
